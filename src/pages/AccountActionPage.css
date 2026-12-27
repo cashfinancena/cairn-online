@@ -49,6 +49,12 @@
 .account-action-success h2 { margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 32px; font-weight: 400; }
 .account-action-success > strong { color: var(--p-ink); font-size: 26px; }
 .account-action-success p { margin: 0 0 10px; color: var(--p-muted); font-size: 11px; }
+.account-authorization-panel { max-width: 640px; }
+.account-authorization-note { margin: -5px 0 16px; color: var(--p-muted); font-size: 10px; line-height: 1.55; }
+.account-authorization-summary { margin: 0 0 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.account-authorization-summary > div { min-width: 0; padding: 11px 12px; border-radius: 10px; background: color-mix(in oklch, var(--p-taupe) 35%, var(--p-cream)); }
+.account-authorization-summary dt { color: var(--p-muted); font-size: 9px; }
+.account-authorization-summary dd { margin: 4px 0 0; overflow-wrap: anywhere; color: var(--p-ink); font-size: 11px; font-weight: 700; }
 .account-action-state { min-height: 100dvh; padding: 28px var(--page-pad); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--p-cream); text-align: center; }
 .account-action-state h1 { margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: clamp(36px, 6vw, 52px); font-weight: 400; }
 .account-action-state p { max-width: 480px; margin: 0; color: var(--p-muted); font-size: 12px; }
@@ -65,4 +71,5 @@
   .account-route-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
   .account-route-card { min-height: 94px; }
   .account-method-fields { grid-template-columns: 1fr; }
+  .account-authorization-summary { grid-template-columns: 1fr; }
 }

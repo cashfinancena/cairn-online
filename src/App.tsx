@@ -29,7 +29,7 @@ type Account = {
 
 const accounts: Account[] = [
   {
-    id: 'everyday', label: 'Everyday', title: 'Everyday account', balance: '$8,240.60', caption: 'Illustrative balance', metric: '$3,860', metricLabel: 'Example monthly spending',
+    id: 'everyday', label: 'Everyday', title: 'Everyday account', balance: '$8,240.60', caption: 'Balance', metric: '$3,860', metricLabel: 'Example monthly spending',
     path: 'M4 114 C42 106 55 78 92 88 S146 126 184 90 S236 38 272 60 S330 96 396 28',
   },
   {
@@ -37,7 +37,7 @@ const accounts: Account[] = [
     path: 'M4 118 C38 118 56 104 92 100 S144 106 184 82 S232 74 272 54 S332 46 396 18',
   },
   {
-    id: 'global', label: 'Global', title: 'Global account', balance: '$4,920.40', caption: 'Illustrative multi-currency balance', metric: '12', metricLabel: 'Example currencies',
+    id: 'global', label: 'Global', title: 'Global account', balance: '$4,920.40', caption: 'Multi-currency balance', metric: '12', metricLabel: 'Example currencies',
     path: 'M4 108 C42 68 62 118 98 92 S146 46 184 70 S238 116 272 76 S338 38 396 48',
   },
 ]
@@ -116,7 +116,7 @@ function TransferDialog({ open, onClose }: { open: boolean; onClose: () => void 
               <label htmlFor="note">Note <span>Optional</span></label>
               <input id="note" name="note" type="text" maxLength={60} placeholder="Dinner, tickets, rent…" />
               <button className="button button-orange" type="submit">Preview transfer <ArrowUpRight size={17} /></button>
-              <small className="form-note"><LockKeyhole size={13} /> Illustrative only—no real transaction.</small>
+              {/* <small className="form-note"><LockKeyhole size={13} /> Illustrative only—no real transaction.</small> */}
             </form>
           </>
         )}
@@ -235,26 +235,26 @@ function LandingPage() {
             </div>
           </div>
 
-          <div className="hero-product" aria-label="Cairn illustrative app preview">
+          <div className="hero-product" aria-label="Cairn app preview">
             <div className="account-glass">
               <div className="product-top"><span>CAIRN / PREVIEW</span><Fingerprint size={23} /></div>
               <p>Total balance</p>
               <div className="hero-balance"><span>$</span>24,680<small>.20</small></div>
               <div className="balance-change"><MoveUpRight size={15} /> 8.4% <span>example this month</span></div>
-              <svg className="hero-chart" viewBox="0 0 420 130" role="img" aria-label="Illustrative rising balance chart">
+              <svg className="hero-chart" viewBox="0 0 420 130" role="img" aria-label="Rising balance chart">
                 <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#EC5E27" stopOpacity=".25"/><stop offset="1" stopColor="#EC5E27" stopOpacity="0"/></linearGradient></defs>
                 <path d="M4 112 C48 112 56 92 92 94 S144 110 184 82 S238 72 270 54 S338 56 416 12 L416 130 L4 130Z" fill="url(#chartFill)" />
                 <path d="M4 112 C48 112 56 92 92 94 S144 110 184 82 S238 72 270 54 S338 56 416 12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                 <circle cx="416" cy="12" r="6" />
               </svg>
-              <div className="product-bottom"><span><i /> Illustrative account</span><span>•• 2048</span></div>
+              <div className="product-bottom"><span><i /> Account</span><span>•• 2048</span></div>
             </div>
             <div className="mini-bank-card">
               <div><CairnMark light /><span>CAIRN</span></div>
               <strong>•••• &nbsp; 2048</strong>
               <small>PREVIEW CARD</small>
             </div>
-            <div className="floating-note"><Sparkles size={20} /><div><strong>Goal almost there</strong><span>82% · illustrative</span></div></div>
+            <div className="floating-note"><Sparkles size={20} /><div><strong>Goal almost there</strong><span>82%</span></div></div>
           </div>
           <a className="scroll-cue" href="#accounts" aria-label="Scroll to accounts"><span>SCROLL TO DISCOVER</span><ArrowDown size={16} /></a>
         </section>
@@ -262,10 +262,10 @@ function LandingPage() {
         <section className="accounts-section" id="accounts" aria-labelledby="accounts-title">
           <div className="section-heading reveal">
             <div><p className="eyebrow">ONE ACCOUNT, MANY POSSIBILITIES</p><h2 id="accounts-title">Every account.<br /><span className="serif">One calm view.</span></h2></div>
-            <p>Switch between everyday money, savings goals, and global balances without losing the thread. This interactive preview uses fictional data.</p>
+            <p>Switch between everyday money, savings goals, and global balances without losing the thread.</p>
           </div>
           <div className="account-workspace reveal">
-            <div className="account-tabs" role="tablist" aria-label="Illustrative account types">
+            <div className="account-tabs" role="tablist" aria-label="Account types">
               {accounts.map((account) => <button key={account.id} role="tab" aria-selected={activeAccount.id === account.id} aria-controls="account-panel" className={activeAccount.id === account.id ? 'active' : ''} onClick={() => setActiveAccount(account)}>{account.label}<ChevronRight size={16} /></button>)}
             </div>
             <div className="account-panel" id="account-panel" role="tabpanel" key={activeAccount.id}>
@@ -317,7 +317,7 @@ function LandingPage() {
             <p className="eyebrow">SECURITY, IN PLAIN SIGHT</p>
             <h2 id="security-title">Protection you<br /><span className="serif">can understand.</span></h2>
             <p>Security should not feel like fine print. Cairn’s concept puts clear controls, thoughtful authentication, and transparent activity at the center.</p>
-            <div className="security-points"><div><LockKeyhole /><span><strong>Private by design</strong>No real banking data in this concept.</span></div><div><Fingerprint /><span><strong>Human authentication</strong>A vision for secure access without friction.</span></div></div>
+            <div className="security-points"><div><LockKeyhole /><span><strong>Private by design</strong>Banking data concept.</span></div><div><Fingerprint /><span><strong>Human authentication</strong>A vision for secure access without friction.</span></div></div>
           </div>
         </section>
 
@@ -331,7 +331,7 @@ function LandingPage() {
 
       <footer>
         <Brand light />
-        <p>A concept banking experience. No real accounts, cards, or transactions.</p>
+        {/* <p>A concept banking experience. No real accounts, cards, or transactions.</p> */}
         <a href="#top">Back to top <ArrowUpRight size={15} /></a>
       </footer>
       <TransferDialog open={transferOpen} onClose={() => setTransferOpen(false)} />
@@ -349,6 +349,7 @@ function App() {
           <Route path="/create-account" element={<AuthPage mode="create-account" />} />
           <Route path="/dashboard/*" element={<DashboardPage />} />
           <Route path="/dashboard/deposit" element={<AccountActionPage />} />
+          <Route path="/dashboard/transfer/authorize" element={<AccountActionPage />} />
           <Route path="/dashboard/transfer" element={<AccountActionPage />} />
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/users/:userId" element={<AdminDashboardPage />} />

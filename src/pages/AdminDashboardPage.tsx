@@ -71,10 +71,12 @@ export default function AdminDashboardPage() {
   const [activity, setActivity] = useState<AdminActivity[]>([])
   const [transactions, setTransactions] = useState<AdminTransaction[]>([])
   const [balances, setBalances] = useState<UserBalance[]>([])
+  const [dataRevision, setDataRevision] = useState(0)
   const [userDetails, setUserDetails] = useState<UserDetails | null>(null)
   const [detailsLoadedUserId, setDetailsLoadedUserId] = useState('')
   const [query, setQuery] = useState('')
   const [pendingUserId, setPendingUserId] = useState('')
+  const [savingBalanceUserId, setSavingBalanceUserId] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
   const currentUserId = useRef<string | null>(null)
@@ -204,7 +206,7 @@ export default function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [isAdmin])
+  }, [dataRevision, isAdmin])
 
   useEffect(() => {
     if (!selectedUserId || !isAdmin || !supabase) return
@@ -260,7 +262,7 @@ export default function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [isAdmin, selectedUserId])
+  }, [dataRevision, isAdmin, selectedUserId])
 
   const visibleUsers = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
@@ -324,6 +326,39 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function setAvailableBalance(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !selectedUserId) return
+
+    const amount = Number(new FormData(event.currentTarget).get('available_balance'))
+    if (!Number.isFinite(amount) || amount < 0 || amount > 10_000_000) {
+      toast.error('Enter an available balance from 0 to 10,000,000.')
+      return
+    }
+
+    setSavingBalanceUserId(selectedUserId)
+    try {
+      const { error } = await supabase.rpc('admin_set_user_available_balance', {
+        p_user_id: selectedUserId,
+        p_available_balance: amount,
+      })
+      if (error) {
+        toast.error('Available balance was not changed', { description: error.message })
+      } else {
+        setDataRevision((revision) => revision + 1)
+        toast.success('Available balance updated', {
+          description: 'The change was recorded in the illustrative ledger.',
+        })
+      }
+    } catch (caughtError) {
+      toast.error('Available balance was not changed', {
+        description: caughtError instanceof Error ? caughtError.message : 'The server could not be reached.',
+      })
+    } finally {
+      setSavingBalanceUserId('')
+    }
+  }
+
   async function logOut() {
     if (!supabase) return
     try {
@@ -383,12 +418,34 @@ export default function AdminDashboardPage() {
               </div>
               {pageError && <p className="admin-error" role="alert">{pageError}</p>}
               <section className="admin-metrics admin-user-balance-metrics" aria-label="User ledger balances">
-                <article><span><Wallet size={18} /> Total balance</span><strong>{formatCurrency(userBalance?.total_balance ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Illustrative ledger only</small></article>
-                <article><span><ArrowDownLeft size={18} /> Money in</span><strong>{formatCurrency(userBalance?.money_in ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Recorded deposits</small></article>
-                <article><span><ArrowUpRight size={18} /> Money out</span><strong>{formatCurrency(userBalance?.money_out ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Recorded transfers</small></article>
+                <article><span><Wallet size={18} /> Available balance</span><strong>{formatCurrency(userBalance?.total_balance ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Illustrative ledger only</small></article>
+                <article><span><ArrowDownLeft size={18} /> Money in</span><strong>{formatCurrency(userBalance?.money_in ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Ledger credits</small></article>
+                <article><span><ArrowUpRight size={18} /> Money out</span><strong>{formatCurrency(userBalance?.money_out ?? 0, selectedUser.currency_code || 'USD')}</strong><small>Ledger debits</small></article>
                 <article><span><CalendarDays size={18} /> Member since</span><strong>{new Date(selectedUser.created_at).toLocaleDateString()}</strong><small>Profile creation date</small></article>
               </section>
               <p className="admin-data-note">Balances are calculated from illustrative entries in {selectedUser.currency_code || 'the user’s selected currency'}. They do not represent real money.</p>
+
+              <section className="admin-panel admin-balance-editor" aria-labelledby="admin-balance-editor-title">
+                <div className="admin-panel-heading"><div><p className="eyebrow">ADMIN CONTROL</p><h2 id="admin-balance-editor-title">Set available balance</h2></div></div>
+                <form onSubmit={(event) => void setAvailableBalance(event)}>
+                  <label htmlFor="admin-available-balance">Available balance ({selectedUser.currency_code || 'USD'})</label>
+                  <input
+                    key={`${selectedUser.id}:${userBalance?.total_balance ?? 0}`}
+                    id="admin-available-balance"
+                    name="available_balance"
+                    type="number"
+                    min="0"
+                    max="10000000"
+                    step="0.01"
+                    required
+                    defaultValue={userBalance?.total_balance ?? 0}
+                  />
+                  <button type="submit" disabled={savingBalanceUserId === selectedUser.id || pageLoading}>
+                    {savingBalanceUserId === selectedUser.id ? 'Saving…' : 'Save available balance'}
+                  </button>
+                </form>
+                <p className="admin-data-note">This updates the user’s illustrative ledger and available balance. No real funds are moved.</p>
+              </section>
 
               <section className="admin-panel admin-profile-details" aria-labelledby="admin-profile-title">
                 <div className="admin-panel-heading"><div><p className="eyebrow">PROFILE</p><h2 id="admin-profile-title">Account information</h2></div></div>

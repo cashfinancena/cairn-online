@@ -75,6 +75,12 @@
 .admin-user-balance-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
 .admin-user-balance-metrics article > strong { font-size: clamp(20px, 2.5vw, 29px); }
 .admin-user-balance-metrics article:last-child > strong { font-size: clamp(16px, 2vw, 22px); letter-spacing: 0; }
+.admin-balance-editor { margin-bottom: 18px; }
+.admin-balance-editor form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) auto; align-items: end; gap: 10px; }
+.admin-balance-editor label { color: var(--p-ink); font-size: 10px; font-weight: 700; }
+.admin-balance-editor input { min-height: 42px; padding: 9px 11px; border: 1px solid color-mix(in oklch, var(--p-cocoa) 22%, transparent); border-radius: 10px; background: color-mix(in oklch, white 40%, var(--p-cream)); color: var(--p-ink); font: inherit; font-size: 12px; }
+.admin-balance-editor button { min-height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--p-ink); color: white; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.admin-balance-editor button:disabled { cursor: not-allowed; opacity: .5; }
 .admin-balance-list { margin: 0; padding: 0; list-style: none; }
 .admin-balance-list li { min-height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid color-mix(in oklch, var(--p-cocoa) 10%, transparent); color: var(--p-ink); font-size: 10px; }
 .admin-balance-list li:last-child { border-bottom: 0; }
@@ -115,6 +121,8 @@
   .admin-access-badge { align-self: flex-start; }
   .admin-panel-heading { align-items: flex-start; flex-direction: column; }
   .admin-search { width: 100%; }
+  .admin-balance-editor form { grid-template-columns: 1fr; }
+  .admin-balance-editor label { margin-bottom: -5px; }
   .admin-user-table th,
   .admin-user-table td { padding-inline: 8px; }
   .admin-user-actions { flex-direction: column; }

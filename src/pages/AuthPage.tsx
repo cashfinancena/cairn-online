@@ -286,13 +286,13 @@ export default function AuthPage({ mode }: AuthPageProps) {
           )}
           {error && <p className="auth-error-message" role="alert">{error}</p>}
           {message && <p className="auth-status-message" role="status">{message}</p>}
-          <p className="auth-status-note"><LockKeyhole size={14} /> Supabase secures your login. This app does not provide real banking services.</p>
+          <p className="auth-status-note"><LockKeyhole size={14} /> Supabase secures your login.</p>
           <div className="auth-signup">
             {isCreateAccount ? <>Already have an account? <Link to="/login">Log in</Link></> : <>New to Cairn? <Link to="/create-account">Begin your journey</Link></>}
           </div>
         </section>
       </div>
-      <footer className="auth-footer">A concept banking experience. No real accounts or transactions.</footer>
+      <footer className="auth-footer">A concept banking experience.</footer>
     </main>
   )
 }
