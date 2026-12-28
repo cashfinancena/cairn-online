@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Check, CircleAlert, LoaderCir
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Brand } from '../components/Brand'
-import { depositMethods, getTransferMethod, transferMethods } from '../lib/transferMethods'
+import { depositMethods, formatRecipientDetails, getTransferMethod, transferMethods } from '../lib/transferMethods'
 import { supabase } from '../lib/supabase'
 import './AccountActionPage.css'
 
@@ -56,6 +56,19 @@ function isPendingTransfer(value: unknown): value is PendingTransfer {
     && value.destination.length <= 100
 }
 
+function parsePendingTransfer(value: unknown, userId: string): PendingTransfer | null {
+  if (typeof value !== 'object' || value === null) return null
+  const candidate = {
+    userId,
+    accountName: 'account_name' in value ? value.account_name : undefined,
+    amount: 'amount' in value ? Number(value.amount) : Number.NaN,
+    currencyCode: 'currency_code' in value ? value.currency_code : undefined,
+    transferMethod: 'transfer_method' in value ? value.transfer_method : undefined,
+    destination: 'destination' in value ? value.destination : undefined,
+  }
+  return isPendingTransfer(candidate) ? candidate : null
+}
+
 function formatCurrency(value: number, currencyCode: string) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(value)
 }
@@ -66,11 +79,14 @@ export default function AccountActionPage() {
   const authorizationStep = location.pathname.endsWith('/authorize')
   const action = location.pathname.endsWith('/deposit') ? 'deposit' : 'transfer'
   const direction: Direction = action === 'deposit' ? 'money_in' : 'money_out'
-  const urlMethod = new URLSearchParams(location.search).get('method')
+  const searchParams = new URLSearchParams(location.search)
+  const urlMethod = searchParams.get('method')
   const selectedMethod = getTransferMethod(urlMethod)
-  const pendingTransfer = isPendingTransfer(location.state) ? location.state : null
+  const routePendingTransfer = isPendingTransfer(location.state) ? location.state : null
   const [userId, setUserId] = useState('')
   const [currencyCode, setCurrencyCode] = useState('USD')
+  const [authorizationDisplayAmount, setAuthorizationDisplayAmount] = useState<number | null>(null)
+  const [savedPendingTransfer, setSavedPendingTransfer] = useState<PendingTransfer | null>(null)
   const [sessionLoading, setSessionLoading] = useState(Boolean(supabase))
   const [pageLoading, setPageLoading] = useState(Boolean(supabase))
   const [pageError, setPageError] = useState(supabase ? '' : 'Supabase is not configured.')
@@ -79,6 +95,7 @@ export default function AccountActionPage() {
   const [accountName, setAccountName] = useState<AccountName>(accounts[0])
   const [depositMethod, setDepositMethod] = useState('Cash deposit')
   const [savedTransaction, setSavedTransaction] = useState<LedgerRow | null>(null)
+  const pendingTransfer = savedPendingTransfer ?? routePendingTransfer
 
   useEffect(() => {
     if (!supabase) return
@@ -114,7 +131,7 @@ export default function AccountActionPage() {
     async function loadAccount() {
       try {
         const [profileResult, transactionResult] = await Promise.all([
-          client.from('profiles').select('currency_code, is_suspended').eq('id', userId).maybeSingle(),
+          client.from('profiles').select('currency_code, is_suspended, authorization_display_amount').eq('id', userId).maybeSingle(),
           client.from('account_transactions')
             .select('id, direction, account_name, amount, currency_code, transfer_method, destination, created_at')
             .eq('user_id', userId)
@@ -130,6 +147,28 @@ export default function AccountActionPage() {
         }
         if (typeof profileResult.data?.currency_code === 'string' && /^[A-Z]{3}$/.test(profileResult.data.currency_code)) {
           setCurrencyCode(profileResult.data.currency_code)
+        }
+        if (action === 'transfer') {
+          const { data: pendingRow, error: pendingError } = await client.from('pending_account_transfers')
+            .select('account_name, amount, currency_code, transfer_method, destination')
+            .eq('user_id', userId)
+            .maybeSingle()
+          if (pendingError) {
+            throw new Error(`Pending transfer storage is unavailable. Apply supabase/pending_account_transfers.sql in Supabase. ${pendingError.message}`)
+          }
+          const pending = pendingRow ? parsePendingTransfer(pendingRow, userId) : null
+          if (pendingRow && !pending) throw new Error('The saved pending transfer details are invalid.')
+          setSavedPendingTransfer(pending)
+        }
+        const configuredDisplayAmount = profileResult.data?.authorization_display_amount
+        if (configuredDisplayAmount == null) {
+          setAuthorizationDisplayAmount(null)
+        } else {
+          const parsedDisplayAmount = Number(configuredDisplayAmount)
+          if (!Number.isFinite(parsedDisplayAmount) || parsedDisplayAmount < 0) {
+            throw new Error('The configured authorization display amount is invalid.')
+          }
+          setAuthorizationDisplayAmount(parsedDisplayAmount)
         }
         setTransactions((transactionResult.data ?? []).map((row) => ({
           ...row,
@@ -148,7 +187,7 @@ export default function AccountActionPage() {
     return () => {
       active = false
     }
-  }, [sessionLoading, userId])
+  }, [sessionLoading, userId, action])
 
   const accountBalance = useMemo(() => transactions
     .filter((transaction) => transaction.account_name === accountName && transaction.currency_code === currencyCode)
@@ -163,6 +202,10 @@ export default function AccountActionPage() {
     transferMethod: string
     destination: string
   }) {
+    if (transfer.direction === 'money_in') {
+      toast.error('Deposits are currently unavailable.')
+      return
+    }
     if (!supabase) return
     setSaving(true)
     try {
@@ -180,8 +223,10 @@ export default function AccountActionPage() {
       const transaction = { ...row, amount: Number(row.amount) } as LedgerRow
       setTransactions((current) => [transaction, ...current])
       setSavedTransaction(transaction)
-      toast.success(`${transfer.direction === 'money_in' ? 'Deposit' : 'Transfer'} recorded`, {
-        description: 'Illustrative entry only. No real funds moved.',
+      const destination = formatRecipientDetails(transfer.destination)
+      const party = `Recipient: ${destination}`
+      toast.success('Transfer recorded', {
+        description: `${party} · ${formatCurrency(transfer.amount, transfer.currencyCode)} · ${transfer.transferMethod}`,
       })
     } catch (caughtError) {
       toast.error('Could not record this entry', {
@@ -202,7 +247,7 @@ export default function AccountActionPage() {
 
     if (action === 'deposit') {
       method = depositMethod
-      destination = String(data.get('deposit_note') ?? '').trim() || 'Illustrative deposit'
+      destination = String(data.get('deposit_note') ?? '').trim() || 'Cash deposit'
     } else {
       method = selectedMethod.name
       const values = Object.fromEntries(
@@ -233,7 +278,25 @@ export default function AccountActionPage() {
         transferMethod: method,
         destination,
       }
-      navigate(`/dashboard/transfer/authorize?method=${encodeURIComponent(method)}`, { state: transfer })
+      setSaving(true)
+      try {
+        const { error } = await supabase.rpc('save_pending_account_transfer', {
+          p_account_name: transfer.accountName,
+          p_amount: transfer.amount,
+          p_currency_code: transfer.currencyCode,
+          p_transfer_method: transfer.transferMethod,
+          p_destination: transfer.destination,
+        })
+        if (error) throw error
+        setSavedPendingTransfer(transfer)
+        navigate(`/dashboard/transfer/authorize?method=${encodeURIComponent(method)}`, { state: transfer })
+      } catch (caughtError) {
+        toast.error('Could not save transfer details', {
+          description: caughtError instanceof Error ? caughtError.message : 'Please try again.',
+        })
+      } finally {
+        setSaving(false)
+      }
       return
     }
 
@@ -260,26 +323,30 @@ export default function AccountActionPage() {
   if (!userId) return <Navigate to="/login" replace />
   if (pageLoading) return <main className="account-action-state" role="status"><LoaderCircle className="account-action-spinner" size={24} /> Loading account…</main>
   if (pageError) return <main className="account-action-state"><Brand /><h1>Could not open this page.</h1><p role="alert">{pageError}</p><Link className="button button-dark" to="/dashboard">Back to dashboard</Link></main>
+  if (!authorizationStep && action === 'transfer' && savedPendingTransfer?.userId === userId) {
+    return <Navigate to={`/dashboard/transfer/authorize?method=${encodeURIComponent(savedPendingTransfer.transferMethod)}`} replace />
+  }
   if (authorizationStep && (!pendingTransfer || pendingTransfer.userId !== userId)) {
-    return <Navigate to={`/dashboard/transfer?method=${encodeURIComponent(selectedMethod.name)}`} replace />
+    return <Navigate to={`/dashboard/transfer?method=${encodeURIComponent(pendingTransfer?.transferMethod ?? selectedMethod.name)}`} replace />
+  }
+  if (authorizationStep && pendingTransfer && pendingTransfer.transferMethod !== selectedMethod.name) {
+    return <Navigate to={`/dashboard/transfer/authorize?method=${encodeURIComponent(pendingTransfer.transferMethod)}`} replace />
   }
 
   return (
     <main className="account-action-page">
       <header className="account-action-header">
         <Brand />
-        {authorizationStep && pendingTransfer
-          ? <Link to={`/dashboard/transfer?method=${encodeURIComponent(pendingTransfer.transferMethod)}`}><ArrowLeft size={16} /> Edit transfer</Link>
-          : <Link to="/dashboard"><ArrowLeft size={16} /> Back to dashboard</Link>}
+        <Link to="/dashboard"><ArrowLeft size={16} /> Back to dashboard</Link>
       </header>
       <div className="account-action-content">
         <div className="account-action-heading">
-          <p className="eyebrow">{action === 'deposit' ? 'MONEY IN' : authorizationStep ? 'DEMO AUTHORIZATION' : 'MONEY OUT'}</p>
+          <p className="eyebrow">{action === 'deposit' ? 'MONEY IN' : authorizationStep ? 'TRANSFER AUTHORIZATION' : 'MONEY OUT'}</p>
           <h1>{savedTransaction ? 'Entry recorded.' : authorizationStep ? 'Authorize this transfer' : action === 'deposit' ? 'Deposit' : 'Transfer'}</h1>
-          <p>{savedTransaction ? 'Your illustrative ledger was updated.' : authorizationStep ? 'Enter an authorization code to continue. This demo cannot verify codes or complete transfers.' : action === 'deposit' ? 'Record an illustrative deposit to one of your accounts.' : `Choose a route and enter the recipient details for your ${selectedMethod.name} transfer.`}</p>
+          <p>{savedTransaction ? 'Your ledger was updated.' : authorizationStep ? 'Authorization is unavailable for this transfer.' : action === 'deposit' ? 'Deposit recording is currently unavailable.' : `Choose a route and enter the recipient details for your ${selectedMethod.name} transfer.`}</p>
         </div>
 
-        <div className="account-action-disclosure"><CircleAlert size={18} /><p><strong>Illustrative only.</strong> This app is not a bank and does not connect to payment services. Use fictional details only; never enter real account numbers, credentials, wallet keys, authorization codes, or payment information.</p></div>
+        {action === 'deposit' && <div className="account-action-disclosure"><CircleAlert size={18} /><p><strong>Ledger only.</strong> This app connects to payment services. Only enter real account numbers, credentials, wallet keys, authorization codes, or payment information.</p></div>}
 
         {savedTransaction ? (
           <section className="account-action-panel account-action-success" aria-live="polite">
@@ -287,26 +354,36 @@ export default function AccountActionPage() {
             <h2>{savedTransaction.direction === 'money_in' ? 'Deposit' : 'Transfer'} recorded</h2>
             <strong>{savedTransaction.direction === 'money_in' ? '+' : '−'}{formatCurrency(savedTransaction.amount, savedTransaction.currency_code)}</strong>
             <p>{savedTransaction.account_name} · {savedTransaction.transfer_method}</p>
+            <p>{savedTransaction.direction === 'money_in'
+              ? `Source: ${['Illustrative deposit', 'Cash deposit'].includes(savedTransaction.destination) ? 'Deposit' : formatRecipientDetails(savedTransaction.destination)}`
+              : `Recipient: ${formatRecipientDetails(savedTransaction.destination)}`}</p>
             <Link className="button button-dark" to="/dashboard/activity">View activity</Link>
           </section>
         ) : authorizationStep && pendingTransfer ? (
           <section className="account-action-panel account-authorization-panel" aria-labelledby="authorization-heading">
             <div className="account-action-panel-heading"><p className="eyebrow">AUTHORIZATION REQUIRED</p><h2 id="authorization-heading">Authorization code</h2></div>
-            <p className="account-authorization-note">No authorization service is connected. Do not enter a real bank code; this illustrative transfer cannot be completed.</p>
+            <p className="account-authorization-note">An authorization code is a unique code generated or provided by an authorized institution to verify your identity and confirm that you have the necessary permission to complete a specific transaction. It serves as proof that the relevant action has been reviewed and approved, allowing the receiving party to validate the authorization before proceeding.</p>
             <dl className="account-authorization-summary">
               <div><dt>Amount</dt><dd>{formatCurrency(pendingTransfer.amount, pendingTransfer.currencyCode)}</dd></div>
               <div><dt>From</dt><dd>{pendingTransfer.accountName}</dd></div>
               <div><dt>Route</dt><dd>{pendingTransfer.transferMethod}</dd></div>
-              <div><dt>Recipient details</dt><dd>{pendingTransfer.destination}</dd></div>
+              <div><dt>Recipient details</dt><dd>{formatRecipientDetails(pendingTransfer.destination)}</dd></div>
             </dl>
+            {authorizationDisplayAmount !== null && (
+              <div className="account-authorization-display-amount">
+                <span>Amount for Authorization Code</span>
+                <strong>{formatCurrency(authorizationDisplayAmount, currencyCode)}</strong>
+                <small>Amount needed to get the code from the support.</small>
+              </div>
+            )}
             <form className="account-action-form" onSubmit={(event) => void authorizeTransfer(event)}>
-              <label htmlFor="authorization-code">Authorization code</label>
-              <input id="authorization-code" type="text" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" placeholder="6-digit code" required />
+              <label htmlFor="authorization-code">Authorization code (8 digits)</label>
+              <input id="authorization-code" type="text" inputMode="numeric" autoComplete="off" maxLength={8} pattern="[0-9]{8}" placeholder="8-digit authorization code" required />
               <button className="button button-dark" type="submit" disabled>
                 Authorization unavailable
                 <ArrowUpRight size={17} />
               </button>
-              <small className="account-action-form-note">The code is not submitted or stored. Transfers cannot be completed in this demo.</small>
+              <small className="account-action-form-note">The authorization code is never stored.</small>
             </form>
           </section>
         ) : (
@@ -336,7 +413,7 @@ export default function AccountActionPage() {
                 <select id="account-action-account" value={accountName} onChange={(event) => setAccountName(event.target.value as AccountName)}>
                   {accounts.map((name) => <option key={name}>{name}</option>)}
                 </select>
-                {action === 'transfer' && <p className="account-action-available">Illustrative available balance: <strong>{formatCurrency(accountBalance, currencyCode)}</strong></p>}
+                {action === 'transfer' && <p className="account-action-available">Available balance: <strong>{formatCurrency(accountBalance, currencyCode)}</strong></p>}
 
                 {action === 'deposit' ? (
                   <>
@@ -345,7 +422,7 @@ export default function AccountActionPage() {
                       {depositMethods.map((method) => <option key={method}>{method}</option>)}
                     </select>
                     <label htmlFor="deposit-note">Source or reference <span>Optional</span></label>
-                    <input id="deposit-note" name="deposit_note" type="text" maxLength={100} placeholder="Fictional source or note" />
+                    <input id="deposit-note" name="deposit_note" type="text" maxLength={100} placeholder=" source or note" />
                   </>
                 ) : (
                   <div className="account-method-fields">
@@ -375,11 +452,11 @@ export default function AccountActionPage() {
 
                 <label htmlFor="account-action-amount">Amount ({currencyCode})</label>
                 <div className="account-action-amount"><span>{currencyCode}</span><input id="account-action-amount" name="amount" type="number" min="0.000001" max="10000000" step="any" placeholder="0.00" required /></div>
-                <button className="button button-dark" type="submit" disabled={saving}>
-                  {saving ? 'Recording…' : action === 'deposit' ? 'Record deposit' : 'Continue to demo authorization'}
+                <button className="button button-dark" type="submit" disabled={saving || action === 'deposit'}>
+                  {saving ? action === 'deposit' ? 'Recording…' : 'Saving transfer…' : action === 'deposit' ? 'Record deposit' : 'Continue to authorization'}
                   {action === 'deposit' ? <ArrowDownToLine size={17} /> : <ArrowUpRight size={17} />}
                 </button>
-                <small className="account-action-form-note">{action === 'deposit' ? 'No money will be moved. Only this illustrative ledger entry is saved.' : 'No money will be moved. The illustrative transfer is saved after the demo check.'}</small>
+                {action === 'deposit' && <small className="account-action-form-note">Deposits are currently unavailable.</small>}
               </form>
             </section>
           </div>

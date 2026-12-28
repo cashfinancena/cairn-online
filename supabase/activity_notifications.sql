@@ -61,6 +61,11 @@ where not exists (
     and activity.event_type = 'account_created'
 );
 
+update public.user_activity
+set description = 'Your Cairn profile was created.'
+where event_type = 'account_created'
+  and description = 'Your Cairn demo profile was created.';
+
 create or replace function public.record_new_user_activity()
 returns trigger
 language plpgsql

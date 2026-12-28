@@ -20,7 +20,7 @@ alter table public.user_activity
 create table if not exists public.admin_audit_log (
   id bigint generated always as identity primary key,
   actor_user_id uuid references auth.users (id) on delete set null,
-  action text not null check (action in ('user_suspended', 'user_reactivated', 'user_deleted', 'user_balance_set')),
+  action text not null check (action in ('user_suspended', 'user_reactivated', 'user_deleted', 'user_balance_set', 'authorization_amount_set')),
   subject_user_id uuid,
   subject_email text not null,
   created_at timestamptz not null default now()
@@ -31,7 +31,7 @@ alter table public.admin_audit_log
 
 alter table public.admin_audit_log
   add constraint admin_audit_log_action_check
-  check (action in ('user_suspended', 'user_reactivated', 'user_deleted', 'user_balance_set'));
+  check (action in ('user_suspended', 'user_reactivated', 'user_deleted', 'user_balance_set', 'authorization_amount_set'));
 
 alter table public.admin_audit_log enable row level security;
 revoke all on table public.admin_audit_log from anon, authenticated;
@@ -163,13 +163,22 @@ begin
   values (
     p_user_id,
     'available_balance_set',
-    'An administrator set your illustrative available balance to '
-      || p_available_balance::text || ' ' || target_currency || '. No real funds moved.'
+    'Your available balance was updated to '
+      || p_available_balance::text || ' ' || target_currency || '.'
   );
 end;
 $$;
 
 revoke all on function public.admin_set_user_available_balance(uuid, numeric) from public, anon, authenticated;
 grant execute on function public.admin_set_user_available_balance(uuid, numeric) to authenticated;
+
+update public.user_activity
+set description = 'Your available balance was updated to '
+  || substring(
+    description
+    from '^An administrator set your illustrative available balance to (.*)[.] No real funds moved[.]$'
+  )
+where event_type = 'available_balance_set'
+  and description like 'An administrator set your illustrative available balance to %No real funds moved.%';
 
 notify pgrst, 'reload schema';

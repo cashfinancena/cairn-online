@@ -55,6 +55,10 @@
 .account-authorization-summary > div { min-width: 0; padding: 11px 12px; border-radius: 10px; background: color-mix(in oklch, var(--p-taupe) 35%, var(--p-cream)); }
 .account-authorization-summary dt { color: var(--p-muted); font-size: 9px; }
 .account-authorization-summary dd { margin: 4px 0 0; overflow-wrap: anywhere; color: var(--p-ink); font-size: 11px; font-weight: 700; }
+.account-authorization-display-amount { margin-bottom: 16px; padding: 14px; display: grid; gap: 5px; border: 1px solid color-mix(in oklch, var(--p-orange) 32%, transparent); border-radius: 12px; background: color-mix(in oklch, var(--p-orange) 8%, var(--p-cream)); }
+.account-authorization-display-amount span { color: var(--p-muted); font-size: 9px; font-weight: 700; }
+.account-authorization-display-amount strong { color: var(--p-ink); font-size: 20px; font-variant-numeric: tabular-nums; }
+.account-authorization-display-amount small { color: var(--p-muted); font-size: 9px; line-height: 1.4; }
 .account-action-state { min-height: 100dvh; padding: 28px var(--page-pad); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--p-cream); text-align: center; }
 .account-action-state h1 { margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: clamp(36px, 6vw, 52px); font-weight: 400; }
 .account-action-state p { max-width: 480px; margin: 0; color: var(--p-muted); font-size: 12px; }

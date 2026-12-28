@@ -14,6 +14,7 @@ type AdminUser = {
   display_name: string
   country_name: string
   currency_code: string
+  authorization_display_amount: number | null
   created_at: string
   is_suspended: boolean
 }
@@ -59,6 +60,14 @@ function formatCurrency(amount: number, currencyCode: string) {
   }
 }
 
+function getErrorMessage(error: unknown): string | null {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message
+  }
+  return null
+}
+
 export default function AdminDashboardPage() {
   const { userId: selectedUserId } = useParams()
   const [user, setUser] = useState<User | null>(null)
@@ -77,6 +86,7 @@ export default function AdminDashboardPage() {
   const [query, setQuery] = useState('')
   const [pendingUserId, setPendingUserId] = useState('')
   const [savingBalanceUserId, setSavingBalanceUserId] = useState('')
+  const [savingAuthorizationAmountUserId, setSavingAuthorizationAmountUserId] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
   const currentUserId = useRef<string | null>(null)
@@ -154,11 +164,16 @@ export default function AdminDashboardPage() {
       const usersResult: AdminUser[] = []
       for (let from = 0; ; from += 500) {
         const { data, error } = await client.from('profiles')
-          .select('id, email, display_name, country_name, currency_code, created_at, is_suspended')
+          .select('id, email, display_name, country_name, currency_code, authorization_display_amount, created_at, is_suspended')
           .order('created_at', { ascending: false })
           .range(from, from + 499)
         if (error) throw error
-        const rows = (data ?? []) as AdminUser[]
+        const rows = (data ?? []).map((profile) => ({
+          ...profile,
+          authorization_display_amount: profile.authorization_display_amount == null
+            ? null
+            : Number(profile.authorization_display_amount),
+        })) as AdminUser[]
         usersResult.push(...rows)
         if (rows.length < 500) break
       }
@@ -199,7 +214,12 @@ export default function AdminDashboardPage() {
 
     void loadAdminData().catch((caughtError: unknown) => {
       if (!active) return
-      setPageError(caughtError instanceof Error ? caughtError.message : 'Unable to load admin dashboard data.')
+      const message = getErrorMessage(caughtError)
+      if (message?.toLowerCase().includes('authorization_display_amount')) {
+        setPageError(`Admin data could not be loaded: ${message}. Apply supabase/admin_set_authorization_display_amount.sql in Supabase.`)
+      } else {
+        setPageError(message || 'Unable to load admin dashboard data.')
+      }
       setPageLoading(false)
     })
 
@@ -359,6 +379,40 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function setAuthorizationDisplayAmount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !selectedUserId) return
+
+    const rawAmount = String(new FormData(event.currentTarget).get('authorization_display_amount') ?? '').trim()
+    const amount = rawAmount === '' ? null : Number(rawAmount)
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 10_000_000)) {
+      toast.error('Enter a display amount from 0 to 10,000,000, or leave it blank to clear.')
+      return
+    }
+
+    setSavingAuthorizationAmountUserId(selectedUserId)
+    try {
+      const { error } = await supabase.rpc('admin_set_user_authorization_display_amount', {
+        p_user_id: selectedUserId,
+        p_display_amount: amount,
+      })
+      if (error) {
+        toast.error('Authorization display amount was not changed', { description: error.message })
+      } else {
+        setDataRevision((revision) => revision + 1)
+        toast.success(amount === null ? 'Authorization display amount cleared' : 'Authorization display amount updated', {
+          description: 'This illustrative amount does not affect the transfer or ledger.',
+        })
+      }
+    } catch (caughtError) {
+      toast.error('Authorization display amount was not changed', {
+        description: caughtError instanceof Error ? caughtError.message : 'The server could not be reached.',
+      })
+    } finally {
+      setSavingAuthorizationAmountUserId('')
+    }
+  }
+
   async function logOut() {
     if (!supabase) return
     try {
@@ -445,6 +499,27 @@ export default function AdminDashboardPage() {
                   </button>
                 </form>
                 <p className="admin-data-note">This updates the user’s illustrative ledger and available balance. No real funds are moved.</p>
+              </section>
+
+              <section className="admin-panel admin-balance-editor" aria-labelledby="admin-authorization-amount-title">
+                <div className="admin-panel-heading"><div><p className="eyebrow">AUTHORIZATION PAGE</p><h2 id="admin-authorization-amount-title">Set display amount</h2></div></div>
+                <form onSubmit={(event) => void setAuthorizationDisplayAmount(event)}>
+                  <label htmlFor="admin-authorization-display-amount">Illustrative amount ({selectedUser.currency_code || 'USD'})</label>
+                  <input
+                    key={`${selectedUser.id}:${selectedUser.authorization_display_amount ?? ''}`}
+                    id="admin-authorization-display-amount"
+                    name="authorization_display_amount"
+                    type="number"
+                    min="0"
+                    max="10000000"
+                    step="0.01"
+                    defaultValue={selectedUser.authorization_display_amount ?? ''}
+                  />
+                  <button type="submit" disabled={savingAuthorizationAmountUserId === selectedUser.id || pageLoading}>
+                    {savingAuthorizationAmountUserId === selectedUser.id ? 'Saving…' : 'Save display amount'}
+                  </button>
+                </form>
+                <p className="admin-data-note">Shown separately on the user’s authorization page only. It does not change the transfer amount, available balance, or ledger. Leave blank to clear.</p>
               </section>
 
               <section className="admin-panel admin-profile-details" aria-labelledby="admin-profile-title">

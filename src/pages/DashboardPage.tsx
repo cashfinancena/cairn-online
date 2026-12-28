@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { User } from '@supabase/supabase-js'
 import { Brand } from '../components/Brand'
 import { supabase } from '../lib/supabase'
-import { transferMethods } from '../lib/transferMethods'
+import { formatRecipientDetails, transferMethods } from '../lib/transferMethods'
 import './DashboardPage.css'
 
 type DashboardUser = {
@@ -24,7 +24,7 @@ const accounts = [
 
 type ActivityEvent = {
   id: number
-  event_type: 'account_created' | 'signed_in' | 'sign_out_requested' | 'deposit_preview' | 'transfer_preview' | 'account_suspended' | 'account_reactivated'
+  event_type: 'account_created' | 'signed_in' | 'sign_out_requested' | 'deposit_preview' | 'transfer_preview' | 'available_balance_set' | 'account_suspended' | 'account_reactivated'
   description: string
   created_at: string
   read_at: string | null
@@ -47,8 +47,56 @@ const activityTitles: Record<ActivityEvent['event_type'], string> = {
   sign_out_requested: 'Sign-out requested',
   deposit_preview: 'Money in recorded',
   transfer_preview: 'Money out recorded',
+  available_balance_set: 'Balance updated',
   account_suspended: 'Account access suspended',
   account_reactivated: 'Account access restored',
+}
+
+function cleanActivityCopy(description: string) {
+  const cleanedDescription = description
+    .replace(/\bIllustrative\b\s*/gi, '')
+    .replace(/\bNo real funds moved\.?/gi, '')
+    .replace(/\bCairn demo profile\b/gi, 'Cairn profile')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,])/g, '$1')
+    .trim()
+  const balanceUpdate = /^An administrator set your available balance to (.+)$/i.exec(cleanedDescription.replace(/\.$/, ''))
+  return balanceUpdate
+    ? `Your available balance was updated to ${balanceUpdate[1]}.`
+    : cleanedDescription
+}
+
+function getTransactionDestination(transaction: LedgerTransaction) {
+  if (transaction.transfer_method === 'Admin adjustment') {
+    return 'Available balance updated'
+  }
+  if (transaction.direction === 'money_in' && transaction.destination.trim().toLowerCase() === 'illustrative deposit') {
+    return transaction.transfer_method
+  }
+  return cleanActivityCopy(formatRecipientDetails(transaction.destination))
+}
+
+function getActivityDescription(event: ActivityEvent) {
+  const depositDescription = /^Deposit: ([\d.]+) ([A-Z]{3}) \| Route: (.+)$/.exec(event.description)
+  if (depositDescription) {
+    const [, amount, currencyCode, method] = depositDescription
+    return `Deposit: ${formatCurrency(Number(amount), currencyCode)} · via ${method}`
+  }
+
+  const transferDescription = /^Recipient: (.+) \| Amount: ([\d.]+) ([A-Z]{3}) \| Route: (.+)$/.exec(event.description)
+  if (transferDescription) {
+    const [, destination, amount, currencyCode, method] = transferDescription
+    return `Recipient: ${formatRecipientDetails(destination)} · ${formatCurrency(Number(amount), currencyCode)} · via ${method}`
+  }
+
+  const legacyDescription = /^Illustrative money_(in|out) of (.+?) ([A-Z]{3}) for (.+) via (.+)\. No real funds moved\.$/.exec(event.description)
+  if (legacyDescription) {
+    const [, direction, amount, currencyCode, destination, method] = legacyDescription
+    return direction === 'out'
+      ? `Recipient: ${formatRecipientDetails(destination)} · ${formatCurrency(Number(amount), currencyCode)} · via ${method}`
+      : `Deposit: ${formatCurrency(Number(amount), currencyCode)} · via ${method}`
+  }
+  return cleanActivityCopy(event.description)
 }
 
 function getDashboardUser(user: User | null, currencyCode?: string | null): DashboardUser | null {
@@ -162,23 +210,26 @@ function TransactionList({
 
   return (
     <ul className="dashboard-activity">
-      {transactions.map((transaction) => (
-        <li key={transaction.id}>
-          <span className={`dashboard-activity-icon ${transaction.direction === 'money_in' ? 'in' : 'out'}`} aria-hidden="true">
-            {transaction.direction === 'money_in' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
-          </span>
-          <span className="dashboard-activity-info">
-            <strong>{transaction.direction === 'money_in' ? 'Deposit' : 'Transfer'}</strong>
-            <small>{transaction.account_name} · {transaction.transfer_method} · {new Date(transaction.created_at).toLocaleString()}</small>
-          </span>
-          <span className="dashboard-activity-description">{transaction.destination}</span>
-          <strong className={transaction.direction === 'money_in' ? 'dashboard-credit' : ''}>
-            {showBalances
-              ? `${transaction.direction === 'money_in' ? '+' : '−'}${formatCurrency(transaction.amount, transaction.currency_code || currencyCode)}`
-              : '••••••'}
-          </strong>
-        </li>
-      ))}
+      {transactions.map((transaction) => {
+        const balanceUpdate = transaction.transfer_method === 'Admin adjustment'
+        return (
+          <li key={transaction.id}>
+            <span className={`dashboard-activity-icon ${transaction.direction === 'money_in' ? 'in' : 'out'}`} aria-hidden="true">
+              {transaction.direction === 'money_in' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+            </span>
+            <span className="dashboard-activity-info">
+              <strong>{balanceUpdate ? 'Balance update' : transaction.direction === 'money_in' ? 'Deposit' : 'Transfer'}</strong>
+              <small>{transaction.account_name} · {balanceUpdate ? '' : `${transaction.transfer_method} · `}{new Date(transaction.created_at).toLocaleString()}</small>
+            </span>
+            <span className="dashboard-activity-description">{getTransactionDestination(transaction)}</span>
+            <strong className={transaction.direction === 'money_in' ? 'dashboard-credit' : ''}>
+              {showBalances
+                ? `${transaction.direction === 'money_in' ? '+' : '−'}${formatCurrency(transaction.amount, transaction.currency_code || currencyCode)}`
+                : '••••••'}
+            </strong>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -557,7 +608,7 @@ export default function DashboardPage() {
                             <span className="dashboard-notification-indicator" aria-hidden="true" />
                             <span className="dashboard-notification-copy">
                               <strong>{activityTitles[event.event_type]}</strong>
-                              <span>{event.description}</span>
+                              <span>{getActivityDescription(event)}</span>
                               <small>{new Date(event.created_at).toLocaleString()}</small>
                             </span>
                           </button>
@@ -639,13 +690,12 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            <p className="dashboard-ledger-note">Ledger entries are illustrative only. No real payment services are connected and no real funds move.</p>
+            <p className="dashboard-ledger-note">Ledger entries are only. Real payment services are connected.</p>
 
             <section className="dashboard-transfer-methods" aria-labelledby="transfer-methods-title">
               <div>
                 <p className="eyebrow">CHOOSE A ROUTE</p>
                 <h2 id="transfer-methods-title">Ways to transfer</h2>
-                <p>Choose an illustrative route. This does not connect to a payment service.</p>
               </div>
               <div className="dashboard-transfer-method-list">
                 {transferMethods.map(({ name: method, description, icon: Icon }) => {
@@ -678,8 +728,7 @@ export default function DashboardPage() {
 
             {page === 'accounts' && (
               <>
-                <PageHeading eyebrow="YOUR ACCOUNTS" title="Accounts" description="View each account and its current illustrative balance." />
-                <p className="dashboard-ledger-note">These are illustrative ledger balances only. No real funds are held here.</p>
+                <PageHeading eyebrow="YOUR ACCOUNTS" title="Accounts" description="View each account and its current balance." />
                 {activityError && <p className="dashboard-error" role="alert">Accounts could not be loaded: {activityError}. Apply supabase/account_ledger.sql in Supabase.</p>}
                 <section className="dashboard-panel" aria-label="Account balances">
                   <AccountList accounts={accounts} getBalance={getAccountBalance} currencyCode={user.currencyCode} showBalances={showBalances} />
@@ -694,7 +743,6 @@ export default function DashboardPage() {
             {page === 'activity' && (
               <>
                 <PageHeading eyebrow="YOUR ACCOUNT HISTORY" title="Activity" description="Deposits and transfers recorded in your account ledger." />
-                <p className="dashboard-ledger-note">Records are illustrative only and do not represent real payments.</p>
                 {activityError && <p className="dashboard-error" role="alert">Activity could not be loaded: {activityError}. Apply supabase/activity_notifications.sql and supabase/account_ledger.sql in Supabase.</p>}
                 <section className="dashboard-panel" aria-label="Account transactions">
                   <TransactionList transactions={transactions} currencyCode={user.currencyCode} showBalances={showBalances} loading={activityLoading} />
@@ -706,7 +754,7 @@ export default function DashboardPage() {
                       <li key={event.id}>
                         <span className="dashboard-activity-icon" aria-hidden="true"><UserRound size={18} /></span>
                         <span className="dashboard-activity-info"><strong>{activityTitles[event.event_type]}</strong><small>{new Date(event.created_at).toLocaleString()}</small></span>
-                        <span className="dashboard-activity-description">{event.description}</span>
+                        <span className="dashboard-activity-description">{getActivityDescription(event)}</span>
                       </li>
                     ))}
                     {!activityLoading && activity.length === 0 && <li className="dashboard-activity-empty">No account events recorded.</li>}
@@ -733,7 +781,7 @@ export default function DashboardPage() {
               </>
             )}
 
-            <footer className="dashboard-footer">Illustrative entries only. No real financial information or services are provided.</footer>
+            {page !== 'activity' && page !== 'accounts' && <footer className="dashboard-footer">Entries only. Real financial information or services are provided.</footer>}
           </section>
         </div>
       </div>

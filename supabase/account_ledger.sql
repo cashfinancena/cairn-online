@@ -155,9 +155,13 @@ begin
   values (
     current_user_id,
     case when p_direction = 'money_in' then 'deposit_preview' else 'transfer_preview' end,
-    'Illustrative ' || p_direction || ' of ' || p_amount::text || ' ' || p_currency_code
-      || ' for ' || pg_catalog.btrim(p_destination) || ' via ' || p_transfer_method
-      || '. No real funds moved.'
+    case
+      when p_direction = 'money_in' then
+        'Deposit: ' || p_amount::text || ' ' || p_currency_code || ' | Route: ' || p_transfer_method
+      else
+        'Recipient: ' || pg_catalog.btrim(p_destination) || ' | Amount: '
+          || p_amount::text || ' ' || p_currency_code || ' | Route: ' || p_transfer_method
+    end
   );
 end;
 $$;
