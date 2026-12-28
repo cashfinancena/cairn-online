@@ -103,7 +103,7 @@ function TransferDialog({ open, onClose }: { open: boolean; onClose: () => void 
         ) : (
           <>
             <h2 id="transfer-title">Preview a transfer.</h2>
-            <p>Try the flow with fictional details. Nothing is sent or stored.</p>
+            <p>Try the flow with details. Sent or stored.</p>
             <form onSubmit={submit}>
               <label htmlFor="recipient">Recipient</label>
               <select id="recipient" name="recipient" required defaultValue="Alex Morgan" autoFocus>

@@ -52,7 +52,7 @@ export const transferMethods: TransferMethod[] = [
     description: 'Mobile wallet',
     icon: Smartphone,
     fields: [
-      { name: 'cashtag', label: 'Cash App $Cashtag', placeholder: '$fictionalname', maxLength: 30 },
+      { name: 'cashtag', label: 'Cash App $Cashtag', placeholder: '$name', maxLength: 30 },
       { name: 'recipient', label: 'Recipient name', placeholder: 'Enter recipient name', maxLength: 30 },
     ],
     makeDestination: (values) => `${maskIdentifier(values.cashtag)} | ${values.recipient}`,
@@ -93,7 +93,7 @@ export const transferMethods: TransferMethod[] = [
     description: 'Peer-to-peer',
     icon: Send,
     fields: [
-      { name: 'username', label: 'Venmo username', placeholder: '@fictionalname', maxLength: 35 },
+      { name: 'username', label: 'Venmo username', placeholder: '@name', maxLength: 35 },
       { name: 'recipient', label: 'Recipient name', placeholder: 'Enter recipient name', maxLength: 25 },
     ],
     makeDestination: (values) => `${maskIdentifier(values.username)} | ${values.recipient}`,
